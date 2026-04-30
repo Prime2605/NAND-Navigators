@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>NAND Navigators — 3D Scene Viewer</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;600&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #050a0f;
+      font-family: 'Inter', sans-serif;
+      color: #e0f4ff;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+    }
+
+    canvas { display: block; width: 100% !important; height: 100% !important; }
+
+    /* HUD Overlay */
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    /* Top bar */
+    #topbar {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 32px;
+      background: linear-gradient(180deg, rgba(0,20,40,0.92) 0%, transparent 100%);
+      border-bottom: 1px solid rgba(0,200,255,0.15);
+    }
+
+    #topbar .logo {
+      font-family: 'Orbitron', monospace;
+      font-size: 1.4rem;
+      font-weight: 900;
+      letter-spacing: 3px;
+      background: linear-gradient(90deg, #00d4ff, #0080ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 0 30px rgba(0,212,255,0.4);
+    }
+
+    #topbar .subtitle {
+      font-size: 0.75rem;
+      letter-spacing: 4px;
+      color: rgba(0,212,255,0.6);
+      text-transform: uppercase;
+    }
+
+    .badge {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 2px;
+      padding: 4px 12px;
+      border: 1px solid rgba(0,212,255,0.4);
+      border-radius: 20px;
+      color: #00d4ff;
+      background: rgba(0,212,255,0.08);
+      text-transform: uppercase;
+    }
+
+    /* Side panels */
+    .panel {
+      position: absolute;
+      pointer-events: all;
+      background: rgba(5,15,30,0.85);
+      border: 1px solid rgba(0,200,255,0.2);
+      border-radius: 12px;
+      padding: 18px 20px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 0 40px rgba(0,100,200,0.15), inset 0 0 20px rgba(0,200,255,0.03);
+      min-width: 200px;
+      transition: box-shadow 0.3s;
+    }
+
+    .panel:hover {
+      box-shadow: 0 0 60px rgba(0,150,255,0.3), inset 0 0 20px rgba(0,200,255,0.06);
+    }
+
+    .panel-title {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 3px;
+      color: #00d4ff;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(0,200,255,0.2);
+    }
+
+    .panel-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 0.75rem;
+    }
+
+    .panel-label { color: rgba(200,230,255,0.5); }
+    .panel-value { color: #00d4ff; font-weight: 600; font-family: 'Orbitron', monospace; font-size: 0.7rem; }
+
+    /* Controls panel — bottom left */
+    #controls-panel {
+      bottom: 32px;
+      left: 32px;
+    }
+
+    .ctrl-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(0,212,255,0.07);
+      border: 1px solid rgba(0,212,255,0.25);
+      border-radius: 8px;
+      padding: 8px 14px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      pointer-events: all;
+      transition: all 0.2s;
+      color: #e0f4ff;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.78rem;
+      width: 100%;
+    }
+
+    .ctrl-btn:hover {
+      background: rgba(0,212,255,0.18);
+      border-color: rgba(0,212,255,0.6);
+      color: #00d4ff;
+      transform: translateX(2px);
+    }
+
+    .ctrl-btn.active {
+      background: rgba(0,212,255,0.22);
+      border-color: #00d4ff;
+      color: #00d4ff;
+    }
+
+    .ctrl-icon { font-size: 1rem; }
+
+    /* Model info — bottom right */
+    #model-panel {
+      bottom: 32px;
+      right: 32px;
+    }
+
+    .model-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(0,200,255,0.1);
+      cursor: pointer;
+      pointer-events: all;
+      transition: all 0.2s;
+    }
+
+    .model-item:last-child { border-bottom: none; }
+
+    .model-item:hover .model-name { color: #00d4ff; }
+
+    .model-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      animation: pulse 2s infinite;
+    }
+
+    .dot-room { background: #00d4ff; box-shadow: 0 0 8px #00d4ff; }
+    .dot-soldier { background: #ff6b35; box-shadow: 0 0 8px #ff6b35; }
+
+    .model-name {
+      font-size: 0.8rem;
+      color: rgba(200,230,255,0.8);
+      transition: color 0.2s;
+    }
+
+    .model-size {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.6rem;
+      color: rgba(0,212,255,0.5);
+      margin-left: auto;
+    }
+
+    /* Loading overlay */
+    #loading {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: #050a0f;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      transition: opacity 0.8s, visibility 0.8s;
+    }
+
+    #loading.hidden { opacity: 0; visibility: hidden; }
+
+    .load-title {
+      font-family: 'Orbitron', monospace;
+      font-size: 2rem;
+      font-weight: 900;
+      letter-spacing: 6px;
+      background: linear-gradient(90deg, #00d4ff, #0055ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .load-sub {
+      font-size: 0.8rem;
+      letter-spacing: 4px;
+      color: rgba(0,212,255,0.5);
+      text-transform: uppercase;
+    }
+
+    .progress-bar-wrap {
+      width: 280px;
+      height: 3px;
+      background: rgba(0,212,255,0.15);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    #progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #00d4ff, #0055ff);
+      border-radius: 3px;
+      width: 0%;
+      transition: width 0.3s;
+      box-shadow: 0 0 12px rgba(0,212,255,0.8);
+    }
+
+    #load-status {
+      font-size: 0.7rem;
+      color: rgba(0,212,255,0.5);
+      letter-spacing: 2px;
+    }
+
+    /* Crosshair */
+    #crosshair {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%,-50%);
+      width: 20px; height: 20px;
+      opacity: 0.3;
+    }
+
+    #crosshair::before, #crosshair::after {
+      content: '';
+      position: absolute;
+      background: #00d4ff;
+    }
+
+    #crosshair::before { width: 100%; height: 1px; top: 50%; left: 0; transform: translateY(-50%); }
+    #crosshair::after  { height: 100%; width: 1px; left: 50%; top: 0; transform: translateX(-50%); }
+
+    /* Corner decorations */
+    .corner {
+      position: absolute;
+      width: 24px; height: 24px;
+      border-color: rgba(0,212,255,0.4);
+      border-style: solid;
+    }
+
+    .corner-tl { top: 80px; left: 16px; border-width: 2px 0 0 2px; }
+    .corner-tr { top: 80px; right: 16px; border-width: 2px 2px 0 0; }
+    .corner-bl { bottom: 16px; left: 16px; border-width: 0 0 2px 2px; }
+    .corner-br { bottom: 16px; right: 16px; border-width: 0 2px 2px 0; }
+
+    /* Scanline */
+    #scanline {
+      position: absolute;
+      width: 100%; height: 2px;
+      background: linear-gradient(90deg, transparent, rgba(0,212,255,0.15), transparent);
+      top: 0;
+      animation: scan 6s linear infinite;
+      pointer-events: none;
+    }
+
+    @keyframes scan {
+      0%   { top: 0%; }
+      100% { top: 100%; }
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.4; }
+    }
+
+    /* Tooltip */
+    #tooltip {
+      position: absolute;
+      background: rgba(0,20,50,0.95);
+      border: 1px solid rgba(0,212,255,0.4);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.75rem;
+      color: #00d4ff;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s;
+      font-family: 'Orbitron', monospace;
+      letter-spacing: 1px;
+      white-space: nowrap;
+    }
+
+    #tooltip.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+<!-- Loading Screen -->
+<div id="loading">
+  <div class="load-title">NAND NAVIGATORS</div>
+  <div class="load-sub">Loading 3D Assets</div>
+  <div class="progress-bar-wrap">
+    <div id="progress-bar"></div>
+  </div>
+  <div id="load-status">Initializing renderer…</div>
+</div>
+
+<!-- 3D Canvas -->
+<div id="canvas-container"></div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="scanline"></div>
+
+  <!-- Top Bar -->
+  <div id="topbar">
+    <div>
+      <div class="logo">NAND NAVIGATORS</div>
+      <div class="subtitle">3D Scene Viewer</div>
+    </div>
+    <div class="badge">LIVE RENDER</div>
+  </div>
+
+  <!-- Corner accents -->
+  <div class="corner corner-tl"></div>
+  <div class="corner corner-tr"></div>
+  <div class="corner corner-bl"></div>
+  <div class="corner corner-br"></div>
+
+  <!-- Crosshair -->
+  <div id="crosshair"></div>
+
+  <!-- Controls panel -->
+  <div class="panel" id="controls-panel">
+    <div class="panel-title">⚙ Controls</div>
+    <button class="ctrl-btn" id="btn-focus" onclick="focusSoldier()">
+      <span class="ctrl-icon">🎯</span> Focus Soldier
+    </button>
+    <button class="ctrl-btn" id="btn-overview" onclick="focusRoom()">
+      <span class="ctrl-icon">🏠</span> Room Overview
+    </button>
+    <button class="ctrl-btn" id="btn-auto" onclick="toggleAuto()">
+      <span class="ctrl-icon">🔄</span> Auto-Rotate: ON
+    </button>
+    <button class="ctrl-btn" id="btn-wireframe-env" onclick="toggleWireframeEnv()">
+      <span class="ctrl-icon">🔲</span> Env Wireframe: OFF
+    </button>
+    <button class="ctrl-btn" id="btn-wireframe-soldier" onclick="toggleWireframeSoldier()">
+      <span class="ctrl-icon">🔲</span> Soldier Wireframe: ON
+    </button>
+    <button class="ctrl-btn" id="btn-patrol" onclick="togglePatrol()">
+      <span class="ctrl-icon">🚶</span> Patrol: ON
+    </button>
+    <div style="margin-top:10px; font-size:0.68rem; color:rgba(150,200,255,0.4); line-height:1.6;">
+      🖱 Drag to orbit<br>
+      🖱 Scroll to zoom<br>
+      🖱 Right-drag to pan
+    </div>
+  </div>
+
+  <!-- Model Info panel -->
+  <div class="panel" id="model-panel">
+    <div class="panel-title">📦 Scene Assets</div>
+    <div class="model-item" onclick="showModel('room')">
+      <div class="model-dot dot-room"></div>
+      <div>
+        <div class="model-name">Livingroom.glb</div>
+        <div style="font-size:0.65rem;color:rgba(0,212,255,0.4);">Environment · 1.7 MB</div>
+      </div>
+    </div>
+    <div class="model-item" onclick="showModel('soldier')">
+      <div class="model-dot dot-soldier"></div>
+      <div>
+        <div class="model-name">Soldier.glb</div>
+        <div style="font-size:0.65rem;color:rgba(255,107,53,0.5);">Character · 382 KB</div>
+      </div>
+    </div>
+    <div style="margin-top:12px;">
+      <div class="panel-row">
+        <span class="panel-label">Renderer</span>
+        <span class="panel-value">WebGL2</span>
+      </div>
+      <div class="panel-row">
+        <span class="panel-label">Shadows</span>
+        <span class="panel-value">ON</span>
+      </div>
+      <div class="panel-row">
+        <span class="panel-label">FPS</span>
+        <span class="panel-value" id="fps-counter">--</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="tooltip"></div>
+</div>
+
+<!-- Three.js CDN -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+
+// ── Scene setup ──────────────────────────────────────────────
+const container = document.getElementById('canvas-container');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x060d16);
+scene.fog = new THREE.FogExp2(0x060d16, 0.008);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.01, 1000);
+camera.position.set(8, 5, 10);
+
+// Controls
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 1;
+controls.maxDistance = 40;
+controls.target.set(0, 2, 0);
+
+// ── Lighting (Blue Futuristic Theme) ─────────────────────────
+const ambientLight = new THREE.AmbientLight(0x1a3a5c, 2.0);
+scene.add(ambientLight);
+
+const dirLight = new THREE.DirectionalLight(0x4488ff, 3.5);
+dirLight.position.set(5, 12, 5);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(2048, 2048);
+dirLight.shadow.camera.near = 0.1;
+dirLight.shadow.camera.far = 50;
+dirLight.shadow.camera.left = dirLight.shadow.camera.bottom = -15;
+dirLight.shadow.camera.right = dirLight.shadow.camera.top = 15;
+scene.add(dirLight);
+
+const fillLight = new THREE.DirectionalLight(0x0055ff, 1.2);
+fillLight.position.set(-5, 3, -5);
+scene.add(fillLight);
+
+// Blue futuristic point lights
+const blueLight1 = new THREE.PointLight(0x00aaff, 4, 20);
+blueLight1.position.set(2, 4, 2);
+scene.add(blueLight1);
+
+const blueLight2 = new THREE.PointLight(0x0066ff, 3, 15);
+blueLight2.position.set(-2, 3, -1);
+scene.add(blueLight2);
+
+const rimLight = new THREE.PointLight(0x00d4ff, 3, 25);
+rimLight.position.set(0, 5, -4);
+scene.add(rimLight);
+
+// Cyan accent from below
+const underGlow = new THREE.PointLight(0x00ffcc, 1.5, 12);
+underGlow.position.set(0, 0.1, 0);
+scene.add(underGlow);
+
+// Ground plane
+const groundGeo = new THREE.PlaneGeometry(40, 40);
+const groundMat = new THREE.MeshStandardMaterial({
+  color: 0x0a1520,
+  roughness: 0.8,
+  metalness: 0.1
+});
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Grid
+const grid = new THREE.GridHelper(40, 40, 0x00d4ff, 0x0a2030);
+grid.material.opacity = 0.25;
+grid.material.transparent = true;
+scene.add(grid);
+
+// ── GLB Loader ───────────────────────────────────────────────
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/libs/draco/');
+
+const loader = new GLTFLoader();
+loader.setDRACOLoader(dracoLoader);
+
+let roomModel = null;
+let soldierModel = null;
+let mixer = null;
+let loaded = 0;
+const TOTAL = 2;
+
+function onProgress(label, xhr) {
+  const pct = xhr.lengthComputable ? Math.round((xhr.loaded / xhr.total) * 100) : 0;
+  document.getElementById('load-status').textContent = `Loading ${label}… ${pct}%`;
+  const base = (loaded / TOTAL) * 100;
+  const chunk = (1 / TOTAL) * 100;
+  document.getElementById('progress-bar').style.width = (base + (pct / 100) * chunk) + '%';
+}
+
+function setLoaded() {
+  loaded++;
+  document.getElementById('progress-bar').style.width = (loaded / TOTAL * 100) + '%';
+  if (loaded === TOTAL) {
+    setTimeout(() => {
+      document.getElementById('loading').classList.add('hidden');
+    }, 600);
+  }
+}
+
+// Safety timeout: dismiss loading screen after 15s even if models fail
+setTimeout(() => {
+  const el = document.getElementById('loading');
+  if (el && !el.classList.contains('hidden')) {
+    document.getElementById('load-status').textContent = 'Loading timed out — showing scene…';
+    setTimeout(() => el.classList.add('hidden'), 1000);
+  }
+}, 15000);
+
+// ── Shared state for positioning soldier inside room ─────────
+let roomBox = null;
+let roomScale = 1;
+let roomCenter = new THREE.Vector3();
+let roomFloorY = 0;
+
+// Patrol waypoints (will be set after room loads)
+let patrolPoints = [];
+let patrolIndex = 0;
+let patrolEnabled = true;
+let patrolSpeed = 0.6; // units per second
+
+// ── Load Living Room first, then Soldier ─────────────────────
+loader.load(
+  'Livingroom.glb',
+  (gltf) => {
+    roomModel = gltf.scene;
+
+    // Scale room to fill viewport
+    const box = new THREE.Box3().setFromObject(roomModel);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    roomScale = 8 / maxDim;
+    roomModel.scale.setScalar(roomScale);
+    console.log('Room maxDim:', maxDim, 'roomScale:', roomScale);
+
+    // Center room horizontally, sit on ground
+    roomCenter.copy(center).multiplyScalar(roomScale);
+    roomModel.position.set(-roomCenter.x, -box.min.y * roomScale, -roomCenter.z);
+
+    // Apply blue futuristic tint to room materials
+    roomModel.traverse(child => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach(m => {
+          m.emissive = new THREE.Color(0x001830);
+          m.emissiveIntensity = 0.3;
+        });
+      }
+    });
+
+    scene.add(roomModel);
+
+    // Compute room bounds for patrol path (in world space after scaling)
+    roomBox = new THREE.Box3().setFromObject(roomModel);
+    const rb = roomBox;
+    const cx = (rb.min.x + rb.max.x) / 2;
+    const cz = (rb.min.z + rb.max.z) / 2;
+    const floorY = rb.min.y + 0.01;
+    const hw = (rb.max.x - rb.min.x) * 0.2;
+    const hd = (rb.max.z - rb.min.z) * 0.2;
+    const roomH = rb.max.y - rb.min.y;
+    console.log('Room world bounds:', JSON.stringify({min: rb.min, max: rb.max}), 'height:', roomH);
+
+    // Patrol route along room perimeter (hugging walls, avoiding center furniture)
+    roomFloorY = floorY;
+    const wallInsetX = (rb.max.x - rb.min.x) * 0.08; // stay close to walls
+    const wallInsetZ = (rb.max.z - rb.min.z) * 0.08;
+    const leftX = rb.min.x + wallInsetX;
+    const rightX = rb.max.x - wallInsetX;
+    const frontZ = rb.min.z + wallInsetZ;
+    const backZ = rb.max.z - wallInsetZ;
+    const midX = cx;
+    const midZ = cz;
+
+    // 8-point perimeter path: walk around the edges of the room
+    patrolPoints = [
+      new THREE.Vector3(leftX,  floorY, frontZ),  // front-left corner
+      new THREE.Vector3(midX,   floorY, frontZ),  // front-center
+      new THREE.Vector3(rightX, floorY, frontZ),  // front-right corner
+      new THREE.Vector3(rightX, floorY, midZ),    // right-center
+      new THREE.Vector3(rightX, floorY, backZ),   // back-right corner
+      new THREE.Vector3(midX,   floorY, backZ),   // back-center
+      new THREE.Vector3(leftX,  floorY, backZ),   // back-left corner
+      new THREE.Vector3(leftX,  floorY, midZ),    // left-center
+    ];
+
+    // Position camera to look into the room
+    const roomMidY = (rb.min.y + rb.max.y) / 2;
+    controls.target.set(cx, roomMidY, cz);
+    camera.position.set(cx + 4, roomMidY + 2, cz + 6);
+
+    setLoaded();
+
+    // ── Now load Soldier (after room is ready) ─────────────────
+    loader.load(
+      'Soldier.glb',
+      (soldierGltf) => {
+        soldierModel = soldierGltf.scene;
+
+        // Hardcoded scale — fits nicely inside the room
+        const soldierScale = 0.05;
+        soldierModel.scale.setScalar(soldierScale);
+        console.log('Soldier scale:', soldierScale);
+
+        // Place soldier at room center, feet on the floor
+        const feetOffset = 0.534 * soldierScale;
+        soldierModel.position.set(cx, roomFloorY + feetOffset, cz);
+
+        // Make soldier blue wireframe — no glow
+        soldierModel.traverse(child => {
+          if (child.isMesh) {
+            child.castShadow = false;
+            child.receiveShadow = false;
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            mats.forEach(m => {
+              m.color = new THREE.Color(0x00d4ff);
+              m.emissive = new THREE.Color(0x000000);
+              m.emissiveIntensity = 0;
+              m.wireframe = true;
+              m.transparent = true;
+              m.opacity = 0.85;
+            });
+          }
+        });
+
+        // Animations
+        if (soldierGltf.animations && soldierGltf.animations.length > 0) {
+          mixer = new THREE.AnimationMixer(soldierModel);
+          const clip = soldierGltf.animations[0];
+          const action = mixer.clipAction(clip);
+          action.play();
+        }
+
+        scene.add(soldierModel);
+        console.log('✅ Soldier placed. Scale:', soldierScale, 'Pos:', soldierModel.position);
+        setLoaded();
+      },
+      (xhr) => onProgress('Soldier', xhr),
+      (err) => { console.error('Soldier error:', err); setLoaded(); }
+    );
+  },
+  (xhr) => onProgress('Livingroom', xhr),
+  (err) => { console.error('Room error:', err); setLoaded(); setLoaded(); }
+);
+
+// ── Camera Controls ───────────────────────────────────────────
+window.focusSoldier = function() {
+  if (!soldierModel) return;
+  const sp = soldierModel.position.clone();
+  sp.y += 0.8;
+  controls.target.copy(sp);
+  camera.position.set(sp.x + 1.5, sp.y + 1, sp.z + 2);
+};
+
+window.focusRoom = function() {
+  if (!roomBox) return;
+  const cx = (roomBox.min.x + roomBox.max.x) / 2;
+  const cy = (roomBox.min.y + roomBox.max.y) / 2;
+  const cz = (roomBox.min.z + roomBox.max.z) / 2;
+  controls.target.set(cx, cy, cz);
+  camera.position.set(cx + 6, cy + 3, cz + 8);
+};
+
+window.togglePatrol = function() {
+  patrolEnabled = !patrolEnabled;
+  document.getElementById('btn-patrol').innerHTML =
+    `<span class="ctrl-icon">🚶</span> Patrol: ${patrolEnabled ? 'ON' : 'OFF'}`;
+};
+
+let autoRotate = true;
+window.toggleAuto = function() {
+  autoRotate = !autoRotate;
+  controls.autoRotate = autoRotate;
+  document.getElementById('btn-auto').innerHTML =
+    `<span class="ctrl-icon">🔄</span> Auto-Rotate: ${autoRotate ? 'ON' : 'OFF'}`;
+};
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.4;
+
+let wireframeEnv = false;
+window.toggleWireframeEnv = function() {
+  wireframeEnv = !wireframeEnv;
+  if (roomModel) {
+    roomModel.traverse(child => {
+      if (child.isMesh && child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach(m => { m.wireframe = wireframeEnv; });
+      }
+    });
+  }
+  document.getElementById('btn-wireframe-env').innerHTML =
+    `<span class="ctrl-icon">🔲</span> Env Wireframe: ${wireframeEnv ? 'ON' : 'OFF'}`;
+};
+
+let wireframeSoldier = true;
+window.toggleWireframeSoldier = function() {
+  wireframeSoldier = !wireframeSoldier;
+  if (soldierModel) {
+    soldierModel.traverse(child => {
+      if (child.isMesh && child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach(m => { m.wireframe = wireframeSoldier; });
+      }
+    });
+  }
+  document.getElementById('btn-wireframe-soldier').innerHTML =
+    `<span class="ctrl-icon">🔲</span> Soldier Wireframe: ${wireframeSoldier ? 'ON' : 'OFF'}`;
+};
+
+// ── FPS Counter ───────────────────────────────────────────────
+let frameCount = 0, lastTime = performance.now();
+function updateFPS() {
+  frameCount++;
+  const now = performance.now();
+  if (now - lastTime >= 1000) {
+    document.getElementById('fps-counter').textContent = frameCount + ' fps';
+    frameCount = 0;
+    lastTime = now;
+  }
+}
+
+// ── Animate ───────────────────────────────────────────────────
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const delta = clock.getDelta();
+  controls.update();
+  if (mixer) mixer.update(delta);
+
+  // Soldier patrol — walks on top of surfaces using downward raycast
+  if (patrolEnabled && soldierModel && patrolPoints.length > 0 && roomModel) {
+    const target = patrolPoints[patrolIndex];
+    const pos = soldierModel.position;
+    const dir = new THREE.Vector3().subVectors(target, pos);
+    dir.y = 0;
+    const dist = dir.length();
+
+    if (dist < 0.08) {
+      patrolIndex = (patrolIndex + 1) % patrolPoints.length;
+    } else {
+      dir.normalize();
+      const step = Math.min(patrolSpeed * delta, dist);
+      pos.x += dir.x * step;
+      pos.z += dir.z * step;
+
+      // Cast ray DOWNWARD from just below ceiling to find interior surface
+      const ceilingY = roomBox.max.y;
+      const rayStart = new THREE.Vector3(pos.x, ceilingY - 0.05, pos.z);
+      const downDir = new THREE.Vector3(0, -1, 0);
+      const downRay = new THREE.Raycaster(rayStart, downDir);
+      const surfaceHits = downRay.intersectObject(roomModel, true);
+
+      // Find the surface closest to the floor (skip ceiling-level hits)
+      const floorThreshold = ceilingY - 0.2;
+      const interiorHits = surfaceHits.filter(h => h.point.y < floorThreshold);
+
+      if (interiorHits.length > 0) {
+        // Walk on the first (highest) interior surface — furniture or floor
+        const surfaceY = interiorHits[0].point.y;
+        const feetOffset = 0.534 * soldierModel.scale.x;
+        const targetY = surfaceY + feetOffset;
+        // Smooth Y transition
+        pos.y += (targetY - pos.y) * Math.min(1, 8 * delta);
+      }
+
+      // Smooth rotation towards movement direction
+      const targetAngle = Math.atan2(dir.x, dir.z);
+      let angleDiff = targetAngle - soldierModel.rotation.y;
+      while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+      while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+      soldierModel.rotation.y += angleDiff * Math.min(1, 5 * delta);
+    }
+  }
+
+  // Subtle rim light animation
+  rimLight.intensity = 1.2 + Math.sin(Date.now() * 0.001) * 0.3;
+
+  renderer.render(scene, camera);
+  updateFPS();
+}
+animate();
+
+// ── Resize ────────────────────────────────────────────────────
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
